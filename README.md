@@ -113,6 +113,14 @@ quote list from its newest end and filters it itself (at most 2,000 quotes per s
 reads it in full, and adds each product's current catalogue price to its lines, as a starting point
 for a new quote. The API is read-only, so the new quote itself is made in Quote Manager.
 
+`kqm_product_search` finds products by words among those sold in the last 12 months. A catalogue
+with distributor feeds can hold hundreds of thousands of products, too many to read per search, so
+it reads the sales order lines of the last 12 months, matches the words against the titles products
+were sold under, and reads only the matching products for their current price, part number,
+category and brand. A one-word query is also tried as an exact manufacturer part number. Filters:
+`categoryId`, `brandId`, `activeOnly` (default true), `recurring`. Results are cached in memory per
+API key for 10 minutes. For a product never sold, use `kqm_product_list` with `manufacturerPartNumber`.
+
 ## Usage example
 
 ```
@@ -123,6 +131,7 @@ kqm_quote_section_list { "quoteID": 12345 }
 kqm_quote_full { "quoteNumber": "Q-1001" }
 kqm_quote_list { "createdAfter": "2026-11-01", "status": "Won" }
 kqm_quote_template_find { "titleContains": "Fortinet License Renewal" }
+kqm_product_search { "query": "24 port poe switch" }
 ```
 
 ## Docker
