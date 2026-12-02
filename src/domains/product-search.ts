@@ -65,9 +65,44 @@ interface CredentialCache {
   names?: { at: number; value: Promise<{ categories: Map<number, string>; brands: Map<number, string>; brandsComplete: boolean }> };
   /** Product records by id; null for a product the API no longer has. */
   productRecords: Map<number, { at: number; value: Rec | null }>;
+  lastUsed: number;
 }
 
+/** Most credentials cached at once; the least recently used is dropped first. */
+export const MAX_CACHED_CREDENTIALS = 50;
+/** Most product records cached per credential; the oldest is dropped first. */
+export const MAX_CACHED_PRODUCTS = 2000;
+
 const caches = new Map<string, CredentialCache>();
+
+/**
+ * Drops expired entries: product records past the cache lifetime, and whole credentials whose
+ * sold list and names have expired and that have no records left. Then keeps at most
+ * {@link MAX_CACHED_CREDENTIALS} credentials, dropping the least recently used.
+ */
+function evictExpired(now: number): void {
+  for (const [key, c] of caches) {
+    for (const [id, r] of c.productRecords) if (!fresh(r.at, now)) c.productRecords.delete(id);
+    if (c.sold && !fresh(c.sold.at, now)) c.sold = undefined;
+    if (c.names && !fresh(c.names.at, now)) c.names = undefined;
+    if (!c.sold && !c.names && c.productRecords.size === 0) caches.delete(key);
+  }
+}
+
+/** Caches a product record, dropping the oldest records beyond {@link MAX_CACHED_PRODUCTS}. */
+function rememberProduct(c: CredentialCache, id: number, entry: { at: number; value: Rec | null }): void {
+  c.productRecords.delete(id); // re-insert so Map order stays oldest first
+  c.productRecords.set(id, entry);
+  while (c.productRecords.size > MAX_CACHED_PRODUCTS) {
+    const oldest = c.productRecords.keys().next().value as number;
+    c.productRecords.delete(oldest);
+  }
+}
+
+/** Number of cached credentials (tests). */
+export function cachedCredentialCount(): number {
+  return caches.size;
+}
 
 /** Cache key for a credential: a hash, so the key itself is never kept in memory as a map key. */
 export function credentialKey(apiKey: string): string {
@@ -79,16 +114,24 @@ export function clearProductSearchCache(): void {
   caches.clear();
 }
 
-function cacheFor(key: string): CredentialCache {
+function cacheFor(key: string, now: number): CredentialCache {
+  evictExpired(now);
   let c = caches.get(key);
   if (!c) {
-    c = { productRecords: new Map() };
+    c = { productRecords: new Map(), lastUsed: now };
     caches.set(key, c);
+  }
+  c.lastUsed = now;
+  if (caches.size > MAX_CACHED_CREDENTIALS) {
+    const byAge = [...caches.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    for (const [k] of byAge.slice(0, caches.size - MAX_CACHED_CREDENTIALS)) caches.delete(k);
   }
   return c;
 }
 
-const fresh = (at: number, now: number) => now - at < CACHE_TTL_MS;
+function fresh(at: number, now: number): boolean {
+  return now - at < CACHE_TTL_MS;
+}
 
 function statusOf(err: unknown): unknown {
   return (err as { statusCode?: unknown } | null)?.statusCode;
@@ -256,7 +299,7 @@ export async function productSearch(
   }
   const activeOnly = activeOnlyArg.value !== false;
 
-  const cache = cacheFor(cacheKey);
+  const cache = cacheFor(cacheKey, now);
   const soldWasCached = !!cache.sold && fresh(cache.sold.at, now);
   const sold = await cached(() => cache.sold, (s) => { cache.sold = s; }, now, () => loadSold(client, now));
 
@@ -282,7 +325,7 @@ export async function productSearch(
       const mpn = typeof pr.manufacturerPartNumber === 'string' ? pr.manufacturerPartNumber : '';
       if (mpn.toLowerCase() !== query.toLowerCase()) continue;
       // Keep the record so it isn't read again.
-      cache.productRecords.set(pr.id, { at: now, value: pr });
+      rememberProduct(cache, pr.id, { at: now, value: pr });
       if (!seen.has(pr.id)) {
         candidates.push({ productID: pr.id, rank: 2, sold: sold.products.get(pr.id) });
         seen.add(pr.id);
@@ -314,7 +357,7 @@ export async function productSearch(
         if (code !== 400 && code !== 404) throw err;
       }
       entry = { at: now, value: record };
-      cache.productRecords.set(c.productID, entry);
+      rememberProduct(cache, c.productID, entry);
     }
     checked++;
     const pr = entry.value;

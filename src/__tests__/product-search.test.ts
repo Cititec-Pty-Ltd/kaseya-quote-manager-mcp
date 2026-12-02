@@ -11,6 +11,9 @@ import {
   CACHE_TTL_MS,
   MAX_LINE_PAGES,
   MAX_PRODUCT_LOOKUPS,
+  MAX_CACHED_CREDENTIALS,
+  MAX_CACHED_PRODUCTS,
+  cachedCredentialCount,
 } from '../domains/product-search.js';
 import { withRateLimitRetry } from '../utils/rate-limit.js';
 import { createMockClient, type MockClient } from './helpers/mock-client.js';
@@ -160,6 +163,41 @@ describe('kqm_product_search', () => {
     const later = await search(client, { query: 'switch' }, 'k1', NOW + CACHE_TTL_MS + 1);
     expect(later.cached).toBe(false);
     expect(client.salesOrderLines.list.mock.calls.length).toBe(lineCalls * 3);
+  });
+
+  it('drops expired credentials and keeps at most 50', async () => {
+    await search(client, { query: 'switch' }, 'old', NOW);
+    expect(cachedCredentialCount()).toBe(1);
+    // A search after the cache lifetime evicts the expired credential.
+    await search(client, { query: 'switch' }, 'new', NOW + CACHE_TTL_MS + 1);
+    expect(cachedCredentialCount()).toBe(1);
+
+    clearProductSearchCache();
+    for (let i = 0; i < MAX_CACHED_CREDENTIALS + 5; i++) {
+      await search(client, { query: 'ubiquiti' }, `key-${i}`, NOW + i);
+    }
+    expect(cachedCredentialCount()).toBe(MAX_CACHED_CREDENTIALS);
+    // The least recently used credentials went first: key-0 has to read the sales lines again.
+    const before = client.salesOrderLines.list.mock.calls.length;
+    await search(client, { query: 'ubiquiti' }, 'key-0', NOW + 100);
+    expect(client.salesOrderLines.list.mock.calls.length).toBe(before + 1);
+    const before2 = client.salesOrderLines.list.mock.calls.length;
+    await search(client, { query: 'ubiquiti' }, `key-${MAX_CACHED_CREDENTIALS + 4}`, NOW + 101);
+    expect(client.salesOrderLines.list.mock.calls.length).toBe(before2);
+  });
+
+  it('keeps at most 2,000 product records per credential', async () => {
+    const many = Array.from({ length: 2100 }, (_, i) => line(i + 1, 5000 + i, `Gadget switch ${i}`, '2026-11-01T00:00:00Z'));
+    setup(client, many);
+    client.products.get.mockImplementation(async (id: number) => ({ id, title: `G${id}`, isActive: false, isHidden: false }));
+    // 60 new records per search; 36 searches pass the 2,000 cap.
+    for (let i = 0; i < 36; i++) await search(client, { query: 'gadget switch', limit: 100 }, 'k1', NOW + i);
+    const calls = client.products.get.mock.calls.length;
+    expect(calls).toBe(36 * MAX_PRODUCT_LOOKUPS);
+    // The oldest records were dropped, so the first candidates are read again.
+    await search(client, { query: 'gadget switch', limit: 1 }, 'k1', NOW + 40);
+    expect(client.products.get.mock.calls.length).toBeGreaterThan(calls);
+    expect(MAX_CACHED_PRODUCTS).toBe(2000);
   });
 
   it('does not keep a failed load in the cache', async () => {
