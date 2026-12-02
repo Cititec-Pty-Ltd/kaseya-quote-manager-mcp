@@ -26,6 +26,8 @@ const PAGE_SIZE = 100;
 export const MAX_LINE_PAGES = 100;
 /** Most brand pages read to resolve brand names. */
 const MAX_BRAND_PAGES = 30;
+/** Most pages of exact part-number matches read for a one-word query (500 products). */
+export const MAX_PART_NUMBER_PAGES = 5;
 /** Most product records read (not already cached) in one search. */
 export const MAX_PRODUCT_LOOKUPS = 60;
 export const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -336,11 +338,19 @@ export async function productSearch(
 
   // A one-word query may be a manufacturer part number: the API can match that exactly.
   let partNumberLookup = false;
+  let partNumberCapped = false;
   if (words.length === 1) {
     partNumberLookup = true;
-    const res = await request(() => client.products.list({ manufacturerPartNumber: query, page: 1, pageSize: PAGE_SIZE }));
+    const found: Rec[] = [];
+    for (let page = 1; ; page++) {
+      const res = await request(() => client.products.list({ manufacturerPartNumber: query, page, pageSize: PAGE_SIZE }));
+      const rows = Array.isArray(res) ? (res as Rec[]) : [];
+      found.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+      if (page >= MAX_PART_NUMBER_PAGES) { partNumberCapped = true; break; }
+    }
     const seen = new Set(candidates.map((c) => c.productID));
-    for (const pr of Array.isArray(res) ? (res as Rec[]) : []) {
+    for (const pr of found) {
       if (typeof pr.id !== 'number') continue;
       const mpn = typeof pr.manufacturerPartNumber === 'string' ? pr.manufacturerPartNumber : '';
       if (mpn.toLowerCase() !== query.toLowerCase()) continue;
@@ -435,6 +445,9 @@ export async function productSearch(
   }
   if (lookupCapped) {
     notes.push(`Stopped after reading ${MAX_PRODUCT_LOOKUPS} product records; ${candidates.length - i} more sold products match the words. Search again with the same words and filters to carry on from there, or use more specific words or filters.`);
+  }
+  if (partNumberCapped) {
+    notes.push(`More than ${MAX_PART_NUMBER_PAGES * PAGE_SIZE} catalogue products have this part number; only the first ${MAX_PART_NUMBER_PAGES * PAGE_SIZE} were checked.`);
   }
   if (missing.length) notes.push(`Sold products no longer in the catalogue: ${missing.join(', ')}.`);
   if (!names.brandsComplete) notes.push('Some brand names could not be resolved (too many brands).');

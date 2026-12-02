@@ -11,6 +11,7 @@ import {
   CACHE_TTL_MS,
   MAX_LINE_PAGES,
   MAX_PRODUCT_LOOKUPS,
+  MAX_PART_NUMBER_PAGES,
   MAX_CACHED_CREDENTIALS,
   MAX_CACHED_PRODUCTS,
   cachedCredentialCount,
@@ -142,6 +143,23 @@ describe('kqm_product_search', () => {
     expect(hit.matches.map((m) => m.id)).toEqual([9]);
     expect(hit.matches[0]).toMatchObject({ matchedBy: 'partNumber', soldInLast12Months: false });
     expect(hit.matches[0].timesSold).toBeUndefined();
+  });
+
+  it('reads every page of exact part-number matches, up to a stated cap', async () => {
+    const rows = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: from + i, title: `P${from + i}`, manufacturerPartNumber: 'DUP-1', isActive: from + i === 9100, isHidden: false }));
+    client.products.list.mockImplementation(async (p: { page: number }) => (p.page === 1 ? rows(9000, 100) : p.page === 2 ? rows(9100, 1) : []));
+    const v = await search(client, { query: 'DUP-1' });
+    expect(v.matches.map((m) => m.id)).toEqual([9100]);
+    expect(client.products.list).toHaveBeenCalledTimes(2);
+    expect(v.note ?? '').not.toMatch(/part number; only/);
+
+    clearProductSearchCache();
+    client.products.list.mockReset();
+    client.products.list.mockImplementation(async (p: { page: number }) => rows(10000 + p.page * 100, 100));
+    const capped = await search(client, { query: 'DUP-1' });
+    expect(client.products.list).toHaveBeenCalledTimes(MAX_PART_NUMBER_PAGES);
+    expect(capped.note).toMatch(/More than 500 catalogue products have this part number/);
   });
 
   it('caches per credential: a second search reads nothing it already has', async () => {
