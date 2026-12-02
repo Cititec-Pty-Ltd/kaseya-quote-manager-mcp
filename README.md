@@ -101,6 +101,15 @@ entity-specific filters (e.g. `quoteNumber`, `customerID`, `purchaseOrderID`).
 `kqm_quote_full` reads one quote with all its sections and line items in a single call, by quote
 number (for example `Q-1001`) or numeric id, with section titles as plain text.
 
+`kqm_quote_list` also searches: give `createdAfter`, `createdBefore`, `status` (for example `3` or
+`"Won"`), `customerID` or `titleContains` and it returns short rows, newest first, up to `limit`.
+The Quote Manager API can only filter quotes by number and modified date, so the server reads the
+quote list from its newest end and filters it itself (at most 2,000 quotes per search).
+
+`kqm_quote_template_find` finds the newest quote of a kind (Won by default) by words in its title,
+reads it in full, and adds each product's current catalogue price to its lines, as a starting point
+for a new quote. The API is read-only, so the new quote itself is made in Quote Manager.
+
 ## Usage example
 
 ```
@@ -109,6 +118,8 @@ kqm_quote_list { "page": 1, "pageSize": 50 }
 kqm_quote_get { "id": 12345 }
 kqm_quote_section_list { "quoteID": 12345 }
 kqm_quote_full { "quoteNumber": "Q-1001" }
+kqm_quote_list { "createdAfter": "2026-11-01", "status": "Won" }
+kqm_quote_template_find { "titleContains": "Fortinet License Renewal" }
 ```
 
 ## Docker
