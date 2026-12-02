@@ -102,6 +102,16 @@ describe('kqm_product_search', () => {
     expect(client.salesOrderLines.list).toHaveBeenCalledWith({ page: 1, pageSize: 100, modifiedAfter: '2025-12-02T00:00:00.000Z' });
   });
 
+  it('ignores sales created before the 12 months even when the line was edited since', async () => {
+    setup(client, [
+      ...LINES,
+      line(11, 9, 'Widget switch from 2020', '2020-03-01T00:00:00Z', { modifiedDate: '2026-11-01T00:00:00Z' }),
+    ]);
+    const v = await search(client, { query: 'widget' });
+    expect(v.matches).toEqual([]);
+    expect(v.productsSold).toBe(5);
+  });
+
   it('applies activeOnly, category, brand and recurring filters', async () => {
     expect((await search(client, { query: 'switch', activeOnly: false })).matches.map((m) => m.id)).toContain(4);
     expect((await search(client, { query: 'switch', categoryId: 11 })).matches.map((m) => m.id)).toEqual([3]);

@@ -113,8 +113,13 @@ async function loadSold(client: ProductSearchClient, now: number): Promise<SoldL
   };
   lines.sort((a, b) => time(b) - time(a));
 
+  // modifiedAfter also returns older sales whose line was edited recently; drop lines created
+  // before the window so they don't count as sold in the last 12 months.
+  const sinceMs = Date.parse(since);
   const products = new Map<number, SoldProduct>();
   for (const l of lines) {
+    const created = typeof l.createdDate === 'string' ? Date.parse(l.createdDate) : NaN;
+    if (!Number.isNaN(created) && created < sinceMs) continue;
     const id = l.productID;
     if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) continue;
     const title = typeof l.title === 'string' ? l.title.replace(/\s+/g, ' ').trim() : '';
