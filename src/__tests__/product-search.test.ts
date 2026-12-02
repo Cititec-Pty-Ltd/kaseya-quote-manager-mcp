@@ -225,6 +225,37 @@ describe('kqm_product_search', () => {
     expect(v.note).toMatch(/Stopped after reading 60 product records; 20 more/);
   });
 
+  it('carries an interrupted search on from where it stopped, even after records are evicted', async () => {
+    // 2,100 identically titled candidates, only the last one active: more than the record cache holds.
+    const many = Array.from({ length: 2100 }, (_, i) => line(i + 1, 5000 + i, 'Gadget switch', '2026-11-01T00:00:00Z'));
+    setup(client, many);
+    client.products.get.mockImplementation(async (id: number) => ({ id, title: `G${id}`, isActive: id === 7099, isHidden: false }));
+    let v: Awaited<ReturnType<typeof search>> | undefined;
+    let searches = 0;
+    do {
+      v = await search(client, { query: 'gadget switch' }, 'k1', NOW + searches);
+      searches++;
+    } while (v.matches.length === 0 && searches < 40);
+    expect(v.matches.map((m) => m.id)).toEqual([7099]);
+    expect(searches).toBe(35); // 2,100 / 60 reads per search
+    expect(client.products.get).toHaveBeenCalledTimes(2100); // each product read once
+    // Different filters start their own search from the beginning.
+    const other = await search(client, { query: 'gadget switch', activeOnly: false, limit: 1 }, 'k1', NOW + 50);
+    expect(other.matches).toHaveLength(1);
+  });
+
+  it('keeps matches found before the lookup cap when it carries on', async () => {
+    const many = Array.from({ length: 80 }, (_, i) => line(i + 1, 1000 + i, `Widget switch ${i}`, '2026-11-01T00:00:00Z'));
+    setup(client, many);
+    client.products.get.mockImplementation(async (id: number) => ({ id, title: `W${id}`, isActive: id === 1000 || id === 1070, isHidden: false }));
+    const first = await search(client, { query: 'widget switch', limit: 5 });
+    expect(first.matches.map((m) => m.id)).toEqual([1000]);
+    const second = await search(client, { query: 'widget switch', limit: 5 });
+    expect(second.matches.map((m) => m.id)).toEqual([1000, 1070]);
+    expect(client.products.get).toHaveBeenCalledTimes(80);
+    expect(second.note ?? '').not.toMatch(/Stopped after/);
+  });
+
   it('notes sold products that are no longer in the catalogue, and still fails on a rate limit', async () => {
     setup(client, [line(1, 77, 'Gone switch', '2026-11-01T00:00:00Z')]);
     const v = await search(client, { query: 'switch' });

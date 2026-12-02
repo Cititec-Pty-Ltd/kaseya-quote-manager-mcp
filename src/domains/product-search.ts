@@ -65,8 +65,27 @@ interface CredentialCache {
   names?: { at: number; value: Promise<{ categories: Map<number, string>; brands: Map<number, string>; brandsComplete: boolean }> };
   /** Product records by id; null for a product the API no longer has. */
   productRecords: Map<number, { at: number; value: Rec | null }>;
+  /**
+   * Where an interrupted search (lookup cap reached) got to, by query and filters, so the next
+   * identical search carries on from there instead of starting over. Kept apart from
+   * productRecords, so evicting records never loses the place.
+   */
+  progress: Map<string, SearchProgress>;
   lastUsed: number;
 }
+
+interface SearchProgress {
+  at: number;
+  /** The sold list this progress was made against (its cache time). */
+  soldAt: number;
+  /** Index of the next candidate to read. */
+  next: number;
+  matches: Rec[];
+  missing: number[];
+}
+
+/** Most interrupted searches remembered per credential; the oldest is dropped first. */
+export const MAX_SEARCH_PROGRESS = 20;
 
 /** Most credentials cached at once; the least recently used is dropped first. */
 export const MAX_CACHED_CREDENTIALS = 50;
@@ -85,7 +104,8 @@ function evictExpired(now: number): void {
     for (const [id, r] of c.productRecords) if (!fresh(r.at, now)) c.productRecords.delete(id);
     if (c.sold && !fresh(c.sold.at, now)) c.sold = undefined;
     if (c.names && !fresh(c.names.at, now)) c.names = undefined;
-    if (!c.sold && !c.names && c.productRecords.size === 0) caches.delete(key);
+    for (const [k, pg] of c.progress) if (!fresh(pg.at, now)) c.progress.delete(k);
+    if (!c.sold && !c.names && c.productRecords.size === 0 && c.progress.size === 0) caches.delete(key);
   }
 }
 
@@ -118,7 +138,7 @@ function cacheFor(key: string, now: number): CredentialCache {
   evictExpired(now);
   let c = caches.get(key);
   if (!c) {
-    c = { productRecords: new Map(), lastUsed: now };
+    c = { productRecords: new Map(), progress: new Map(), lastUsed: now };
     caches.set(key, c);
   }
   c.lastUsed = now;
@@ -335,13 +355,19 @@ export async function productSearch(
 
   const names = await cached(() => cache.names, (s) => { cache.names = s; }, now, () => loadNames(client));
 
-  // Read candidates in ranked order until `limit` pass the filters.
-  const matches: Rec[] = [];
-  const missing: number[] = [];
+  // Read candidates in ranked order until `limit` pass the filters. An identical search that
+  // stopped at the lookup cap carries on from where it got to.
+  const progressKey = JSON.stringify([words, activeOnly, categoryId.value ?? null, brandId.value ?? null, recurring.value ?? null]);
+  const soldAt = cache.sold?.at ?? now;
+  const saved = cache.progress.get(progressKey);
+  const resume = saved && fresh(saved.at, now) && saved.soldAt === soldAt && saved.next <= candidates.length ? saved : undefined;
+  const matches: Rec[] = resume ? resume.matches.slice(0, limit) : [];
+  const missing: number[] = resume ? [...resume.missing] : [];
   let lookups = 0;
   let lookupCapped = false;
-  let checked = 0;
-  for (const c of candidates) {
+  let i = resume ? resume.next : 0;
+  for (; i < candidates.length; i++) {
+    const c = candidates[i];
     if (matches.length >= limit) break;
     let entry = cache.productRecords.get(c.productID);
     if (!entry || !fresh(entry.at, now)) {
@@ -359,7 +385,6 @@ export async function productSearch(
       entry = { at: now, value: record };
       rememberProduct(cache, c.productID, entry);
     }
-    checked++;
     const pr = entry.value;
     if (!pr) { missing.push(c.productID); continue; }
     if (activeOnly && (pr.isActive === false || pr.isHidden === true)) continue;
@@ -398,12 +423,18 @@ export async function productSearch(
     });
   }
 
+  cache.progress.delete(progressKey);
+  if (lookupCapped) {
+    cache.progress.set(progressKey, { at: now, soldAt, next: i, matches: [...matches], missing: [...missing] });
+    while (cache.progress.size > MAX_SEARCH_PROGRESS) cache.progress.delete(cache.progress.keys().next().value as string);
+  }
+
   const notes: string[] = [];
   if (!sold.complete) {
     notes.push(`Read the limit of ${MAX_LINE_PAGES * PAGE_SIZE} sales order lines, so older sales in the 12 months may be missing.`);
   }
   if (lookupCapped) {
-    notes.push(`Stopped after reading ${MAX_PRODUCT_LOOKUPS} product records; ${candidates.length - checked} more sold products match the words. Search again (records read now are cached) or use more specific words or filters.`);
+    notes.push(`Stopped after reading ${MAX_PRODUCT_LOOKUPS} product records; ${candidates.length - i} more sold products match the words. Search again with the same words and filters to carry on from there, or use more specific words or filters.`);
   }
   if (missing.length) notes.push(`Sold products no longer in the catalogue: ${missing.join(', ')}.`);
   if (!names.brandsComplete) notes.push('Some brand names could not be resolved (too many brands).');

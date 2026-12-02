@@ -119,7 +119,8 @@ it reads the sales order lines of the last 12 months, matches the words against 
 were sold under, and reads only the matching products for their current price, part number,
 category and brand. A one-word query is also tried as an exact manufacturer part number. Filters:
 `categoryId`, `brandId`, `activeOnly` (default true), `recurring`. Results are cached in memory per
-API key for 10 minutes. For a product never sold, use `kqm_product_list` with `manufacturerPartNumber`.
+API key for 10 minutes. A search reads at most 60 product records; if it stops there, the same
+search run again carries on from where it stopped. For a product never sold, use `kqm_product_list` with `manufacturerPartNumber`.
 
 ## Usage example
 
