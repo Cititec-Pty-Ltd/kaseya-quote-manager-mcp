@@ -44,8 +44,9 @@ describe('domain handlers', () => {
     expect(all).toContain('kqm_customer_list');
     // 39 entity tools total (20 lists + 19 gets; product_image has no get)
     // plus kqm_quote_full, which reads a quote with its sections and lines,
-    // and kqm_quote_template_find, which finds the newest quote of a kind.
-    expect(all.length).toBe(41);
+    // kqm_quote_template_find, which finds the newest quote of a kind,
+    // and kqm_product_search, which searches products sold in the last 12 months.
+    expect(all.length).toBe(42);
   });
 
   it('returns navigation help for a valid domain', async () => {
