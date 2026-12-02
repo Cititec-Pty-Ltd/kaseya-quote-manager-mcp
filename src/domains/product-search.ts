@@ -94,13 +94,34 @@ function statusOf(err: unknown): unknown {
   return (err as { statusCode?: unknown } | null)?.statusCode;
 }
 
+/**
+ * One API request with the bounded retry. The server also wraps each whole tool call in
+ * withRateLimitRetry, so a 5xx or network failure that has already used up its retries here is
+ * rethrown as a plain Error (no statusCode, not a TypeError). The outer wrapper then reports it
+ * instead of running the whole search again. A 429 that gives up is already a
+ * KqmRateLimitedError, and 4xx errors pass through unchanged (callers check 400/404).
+ */
+async function request<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await withRateLimitRetry(fn);
+  } catch (err) {
+    const code = statusOf(err);
+    const serverError = typeof code === 'number' && code >= 500;
+    const networkFailure = err instanceof TypeError && code === undefined;
+    if (!serverError && !networkFailure) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    const prefix = serverError ? `HTTP ${code}: ` : '';
+    throw new Error(`${prefix}${message} (gave up after retrying; try again shortly)`, { cause: err });
+  }
+}
+
 /** Reads the sales order lines of the last 12 months and groups them by product. */
 async function loadSold(client: ProductSearchClient, now: number): Promise<SoldList> {
   const since = new Date(now - LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const lines: Rec[] = [];
   let complete = false;
   for (let page = 1; page <= MAX_LINE_PAGES; page++) {
-    const res = await withRateLimitRetry(() => client.salesOrderLines.list({ page, pageSize: PAGE_SIZE, modifiedAfter: since }));
+    const res = await request(() => client.salesOrderLines.list({ page, pageSize: PAGE_SIZE, modifiedAfter: since }));
     const batch = Array.isArray(res) ? (res as Rec[]) : [];
     lines.push(...batch);
     if (batch.length < PAGE_SIZE) { complete = true; break; }
@@ -144,14 +165,14 @@ async function loadSold(client: ProductSearchClient, now: number): Promise<SoldL
 
 async function loadNames(client: ProductSearchClient) {
   const categories = new Map<number, string>();
-  const catRes = await withRateLimitRetry(() => client.categories.list());
+  const catRes = await request(() => client.categories.list());
   for (const c of Array.isArray(catRes) ? (catRes as Rec[]) : []) {
     if (typeof c.id === 'number' && typeof c.name === 'string') categories.set(c.id, c.name);
   }
   const brands = new Map<number, string>();
   let brandsComplete = false;
   for (let page = 1; page <= MAX_BRAND_PAGES; page++) {
-    const res = await withRateLimitRetry(() => client.brands.list({ page, pageSize: PAGE_SIZE }));
+    const res = await request(() => client.brands.list({ page, pageSize: PAGE_SIZE }));
     const batch = Array.isArray(res) ? (res as Rec[]) : [];
     for (const b of batch) if (typeof b.id === 'number' && typeof b.name === 'string') brands.set(b.id, b.name);
     if (batch.length < PAGE_SIZE) { brandsComplete = true; break; }
@@ -254,7 +275,7 @@ export async function productSearch(
   let partNumberLookup = false;
   if (words.length === 1) {
     partNumberLookup = true;
-    const res = await withRateLimitRetry(() => client.products.list({ manufacturerPartNumber: query, page: 1, pageSize: PAGE_SIZE }));
+    const res = await request(() => client.products.list({ manufacturerPartNumber: query, page: 1, pageSize: PAGE_SIZE }));
     const seen = new Set(candidates.map((c) => c.productID));
     for (const pr of Array.isArray(res) ? (res as Rec[]) : []) {
       if (typeof pr.id !== 'number') continue;
@@ -285,7 +306,7 @@ export async function productSearch(
       lookups++;
       let record: Rec | null = null;
       try {
-        const res = await withRateLimitRetry(() => client.products.get(c.productID));
+        const res = await request(() => client.products.get(c.productID));
         record = res && typeof res === 'object' ? (res as Rec) : null;
       } catch (err) {
         // A product removed from the catalogue answers 400 or 404. Anything else still fails.

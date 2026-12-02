@@ -12,6 +12,7 @@ import {
   MAX_LINE_PAGES,
   MAX_PRODUCT_LOOKUPS,
 } from '../domains/product-search.js';
+import { withRateLimitRetry } from '../utils/rate-limit.js';
 import { createMockClient, type MockClient } from './helpers/mock-client.js';
 
 type R = Record<string, unknown>;
@@ -194,6 +195,25 @@ describe('kqm_product_search', () => {
     clearProductSearchCache();
     client.products.get.mockRejectedValue(Object.assign(new Error('rate limited'), { statusCode: 429, retryAfter: 30 }));
     await expect(search(client, { query: 'switch' })).rejects.toThrow(/HTTP 429/);
+  });
+
+  it('does not let the server retry a search whose request already used up its retries', async () => {
+    vi.useFakeTimers();
+    try {
+      client.salesOrderLines.list.mockRejectedValue(Object.assign(new Error('Server error: 503'), { statusCode: 500 }));
+      // The server wraps each tool call in the same bounded retry.
+      const outer = withRateLimitRetry(() => productSearch(client as any, 'k', { query: 'switch' }, NOW));
+      const settled = outer.then(() => 'resolved', (e: Error) => e);
+      await vi.runAllTimersAsync();
+      const err = (await settled) as Error & { statusCode?: unknown };
+      expect(err).toBeInstanceOf(Error);
+      expect(err.message).toMatch(/HTTP 500: Server error: 503 \(gave up after retrying/);
+      expect(err.statusCode).toBeUndefined();
+      // One request plus its two retries, not three runs of the whole search.
+      expect(client.salesOrderLines.list).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('points to the part-number lookup when nothing sold matches', async () => {
