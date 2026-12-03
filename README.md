@@ -102,7 +102,11 @@ Tools are named `kqm_<entity>_list` and `kqm_<entity>_get`.
 entity-specific filters (e.g. `quoteNumber`, `customerID`, `purchaseOrderID`).
 
 `kqm_quote_full` reads one quote with all its sections and line items in a single call, by quote
-number (for example `Q-1001`) or numeric id, with section titles as plain text.
+number (for example `Q-1001`) or numeric id, with section titles as plain text. Finding a quote
+by its number scans the quote list (up to 20 pages), so the quote id found is cached in memory per
+API key (keyed by a SHA-256 hash, never the key itself) for 1 hour; quote numbers do not change
+once issued. A number that is not found, matches several quotes or hits the 20-page limit is not
+cached. If a cached id answers 404, it is dropped and the number is looked up again once.
 
 `kqm_quote_list` also searches: give `createdAfter`, `createdBefore`, `status` (for example `3` or
 `"Won"`), `customerID` or `titleContains` and it returns short rows, newest first, up to `limit`.
