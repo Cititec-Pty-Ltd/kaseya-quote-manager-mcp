@@ -10,9 +10,14 @@
  * {@link DEFAULT_MIN_INTERVAL_MS} apart, which keeps a single call under the API's 60 requests a
  * minute. Each request has its own bounded retry (withRateLimitRetry), so a 429 or a 5xx part-way
  * through repeats that one request instead of reading the whole quote again.
+ *
+ * A quote number found by the lookup is cached per credential for an hour (see
+ * quote-number-cache.ts), so reading the same quote again skips the quote-list scan. A cached id
+ * that now answers 404 is dropped and the number is looked up again, once.
  */
 
 import { withRateLimitRetry } from '../utils/rate-limit.js';
+import { QuoteNumberCache, quoteNumberCache, type LookupOutcome } from '../utils/quote-number-cache.js';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
@@ -129,6 +134,35 @@ export type QuoteFullResult =
   | { ok: true; value: Rec }
   | { ok: false; error: string };
 
+type NumberLookup =
+  | { kind: 'found'; id: number; truncated: boolean }
+  | { kind: 'none'; truncated: boolean }
+  | { kind: 'many'; ids: unknown[]; truncated: boolean };
+
+/** Scans the quote list for one quote number (case-insensitive). */
+async function findQuoteNumber(client: QuoteFullClient, wantedNumber: string): Promise<LookupOutcome<NumberLookup>> {
+  const lookup = await allPages((p) => client.quotes.list(p), { quoteNumber: wantedNumber });
+  const found = lookup.items.filter(
+    (q) => typeof q.quoteNumber === 'string' && q.quoteNumber.toLowerCase() === wantedNumber.toLowerCase()
+  );
+  const truncated = lookup.truncated;
+  if (found.length === 0) return { value: { kind: 'none', truncated }, cacheable: false };
+  if (found.length > 1) return { value: { kind: 'many', ids: found.map((q) => q.id), truncated }, cacheable: false };
+  const id = Number(found[0].id);
+  // Only a single match from a complete scan is cached: a capped scan may have missed another.
+  const cacheable = !truncated && Number.isInteger(id) && id > 0;
+  return { value: { kind: 'found', id, truncated }, cacheable };
+}
+
+function isNotFound(err: unknown): boolean {
+  return (err as { statusCode?: unknown } | null)?.statusCode === 404;
+}
+
+/** Options for {@link quoteFull}: the quote-number cache to use (tests pass their own). */
+export interface QuoteFullCacheOptions {
+  cache?: QuoteNumberCache;
+}
+
 /**
  * Reads one quote with all its sections and line items.
  *
@@ -140,13 +174,20 @@ export type QuoteFullResult =
  * with a page size of 100 and at most 20 pages. When a list reaches that cap, more records may
  * exist, and the result says so in `note` (or, for a failed lookup, in the error).
  *
+ * Caching: when `cacheKey` (a hash of the API key, never the key itself) is given, a quote number
+ * found by a complete lookup is cached for an hour. A miss, several matches, a capped lookup or a
+ * failed lookup is not cached. A cached id that answers 404 (or nothing) is dropped and the number
+ * is looked up again, once. Without `cacheKey` nothing is cached.
+ *
  * Errors: see {@link QuoteFullResult}. A failed vendor call rejects the returned promise.
  */
 export async function quoteFull(
   rawClient: QuoteFullClient,
-  args: { quoteNumber?: unknown; id?: unknown },
-  pacing: QuoteFullPacing = quoteFullPacing
+  args: { quoteNumber?: unknown; id?: unknown; cacheKey?: string },
+  pacing: QuoteFullPacing = quoteFullPacing,
+  options: QuoteFullCacheOptions = {}
 ): Promise<QuoteFullResult> {
+  const cache = options.cache ?? quoteNumberCache;
   const paced = pacer(pacing);
   const client: QuoteFullClient = {
     quotes: {
@@ -164,28 +205,51 @@ export async function quoteFull(
 
   const notes: string[] = [];
   let quoteId = wantedId as number;
+  let res: unknown;
   if (wantedNumber) {
-    const lookup = await allPages((p) => client.quotes.list(p), { quoteNumber: wantedNumber });
-    const found = lookup.items.filter(
-      (q) => typeof q.quoteNumber === 'string' && q.quoteNumber.toLowerCase() === wantedNumber.toLowerCase()
-    );
-    const capped = lookup.truncated
-      ? ` The lookup reached its limit of ${MAX_PAGES * PAGE_SIZE} records, so this may be incomplete.`
-      : '';
-    if (found.length === 0) {
-      return { ok: false, error: `No quote with quote number "${wantedNumber}".${capped}` };
+    const key = args.cacheKey ? QuoteNumberCache.key(args.cacheKey, wantedNumber) : undefined;
+    const cachedId = key ? cache.get(key) : undefined;
+    let usedCache = false;
+    if (key && cachedId !== undefined) {
+      try {
+        res = await client.quotes.get(cachedId);
+      } catch (err) {
+        if (!isNotFound(err)) throw err;
+        res = undefined;
+      }
+      if (res && typeof res === 'object') {
+        quoteId = cachedId;
+        usedCache = true;
+      } else {
+        // The cached id no longer answers: forget it and look the number up again (once).
+        cache.delete(key);
+      }
     }
-    if (found.length > 1) {
-      return { ok: false, error: `${found.length} quotes have quote number "${wantedNumber}"; give the id instead (ids: ${found.map((q) => q.id).join(', ')}).${capped}` };
+    if (!usedCache) {
+      const load = () => findQuoteNumber(client, wantedNumber);
+      const { value: lookup } = key
+        ? await cache.lookup(key, load, (v) => (v.kind === 'found' ? v.id : NaN))
+        : await load();
+      const capped = lookup.truncated
+        ? ` The lookup reached its limit of ${MAX_PAGES * PAGE_SIZE} records, so this may be incomplete.`
+        : '';
+      if (lookup.kind === 'none') {
+        return { ok: false, error: `No quote with quote number "${wantedNumber}".${capped}` };
+      }
+      if (lookup.kind === 'many') {
+        return { ok: false, error: `${lookup.ids.length} quotes have quote number "${wantedNumber}"; give the id instead (ids: ${lookup.ids.join(', ')}).${capped}` };
+      }
+      if (lookup.truncated) {
+        notes.push(`The quote-number lookup reached its limit of ${MAX_PAGES * PAGE_SIZE} records, so another quote with this number may exist.`);
+      }
+      quoteId = lookup.id;
+      res = await client.quotes.get(quoteId);
     }
-    if (lookup.truncated) {
-      notes.push(`The quote-number lookup reached its limit of ${MAX_PAGES * PAGE_SIZE} records, so another quote with this number may exist.`);
-    }
-    quoteId = Number(found[0].id);
+  } else {
+    res = await client.quotes.get(quoteId);
   }
 
-  // Always read the quote by id: a list row may leave out fields the full record has.
-  const res = await client.quotes.get(quoteId);
+  // The quote is always read by id: a list row may leave out fields the full record has.
   if (!res || typeof res !== 'object') return { ok: false, error: `No quote with id ${quoteId}.` };
   const quote = res as Rec;
 

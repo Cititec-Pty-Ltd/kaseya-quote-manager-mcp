@@ -1,8 +1,9 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { DomainHandler, CallToolResult } from '../utils/types.js';
-import { getClient } from '../utils/client.js';
+import { getClient, getCredentials } from '../utils/client.js';
 import { logger } from '../utils/logger.js';
 import { quoteFull, type QuoteFullClient } from './quote-full.js';
+import { credentialKey } from './product-search.js';
 import { needsSearch, quoteSearch, quoteTemplateFind, type QuoteTemplateClient } from './quote-search.js';
 
 const STATUS_HELP =
@@ -218,7 +219,10 @@ async function handleCall(toolName: string, args: Record<string, unknown>): Prom
   switch (toolName) {
     case 'kqm_quote_full': {
       logger.info('API call: quote full', { quoteNumber: args.quoteNumber, id: args.id });
-      const res = await quoteFull(client as unknown as QuoteFullClient, { quoteNumber: args.quoteNumber, id: args.id });
+      // The quote-number cache is keyed by a hash of the API key, never the key itself.
+      const creds = getCredentials();
+      const cacheKey = creds ? credentialKey(creds.apiKey) : undefined;
+      const res = await quoteFull(client as unknown as QuoteFullClient, { quoteNumber: args.quoteNumber, id: args.id, cacheKey });
       if (!res.ok) return { content: [{ type: 'text', text: res.error }], isError: true };
       return { content: [{ type: 'text', text: JSON.stringify(res.value, null, 2) }] };
     }
