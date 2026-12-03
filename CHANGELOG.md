@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `kqm_quote_full` (and `kqm_quote_template_find`, which reads quotes through it) paces its API
+  requests at least 1.1 s apart, so one call stays under the API limit of 60 requests a minute, and
+  retries a rate-limited or failed request on its own instead of reading the whole quote again.
+
 ### Added
 
 - Initial release of the Kaseya Quote Manager (Datto Commerce) MCP server.
