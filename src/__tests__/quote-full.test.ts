@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../utils/client.js', () => ({ getClient: vi.fn() }));
 
 import { getClient } from '../utils/client.js';
 import { salesHandler } from '../domains/sales.js';
-import { htmlToText } from '../domains/quote-full.js';
+import { htmlToText, quoteFull, quoteFullPacing, DEFAULT_MIN_INTERVAL_MS, type QuoteFullClient } from '../domains/quote-full.js';
 import { createMockClient, type MockClient } from './helpers/mock-client.js';
 
 const QUOTE = { id: 1001, quoteNumber: 'Q-1001', title: 'Annual renewal' };
@@ -16,7 +16,12 @@ function text(result: { content: { text?: string }[] }): string {
 describe('kqm_quote_full', () => {
   let client: MockClient;
 
+  afterEach(() => {
+    quoteFullPacing.minIntervalMs = DEFAULT_MIN_INTERVAL_MS;
+  });
+
   beforeEach(() => {
+    quoteFullPacing.minIntervalMs = 0;
     client = createMockClient();
     vi.mocked(getClient).mockReturnValue(client as any);
     client.quotes.list.mockResolvedValue([QUOTE]);
@@ -143,5 +148,89 @@ describe('htmlToText', () => {
   it('decodes each entity once and leaves unknown or invalid ones alone', () => {
     expect(htmlToText('&amp;lt;b&amp;gt; &amp;#8211;')).toBe('&lt;b&gt; &#8211;');
     expect(htmlToText('&copy; &#0; &#xD800; &#99999999;')).toBe('&copy; &#0; &#xD800; &#99999999;');
+  });
+});
+
+describe('kqm_quote_full pacing and per-request retry', () => {
+  function fakeClock() {
+    let now = 0;
+    const sleeps: number[] = [];
+    return {
+      sleeps,
+      pacing: {
+        minIntervalMs: 1100,
+        now: () => now,
+        sleep: async (ms: number) => {
+          sleeps.push(ms);
+          now += ms;
+        },
+      },
+      advance: (ms: number) => {
+        now += ms;
+      },
+    };
+  }
+
+  function rateLimited(retryAfter: number) {
+    return Object.assign(new Error('Too Many Requests'), { statusCode: 429, retryAfter });
+  }
+
+  function threeSectionClient(): QuoteFullClient {
+    return {
+      quotes: { list: vi.fn(async () => [{ id: 7, quoteNumber: 'Q-7' }]), get: vi.fn(async () => ({ id: 7 })) },
+      quoteSections: {
+        list: vi.fn(async () => [
+          { id: 1, lineNumber: 1 },
+          { id: 2, lineNumber: 2 },
+          { id: 3, lineNumber: 3 },
+        ]),
+      },
+      quoteLines: { list: vi.fn(async () => [{ id: 9, lineNumber: 1, title: 'x' }]) },
+    };
+  }
+
+  it('spaces its requests at least minIntervalMs apart', async () => {
+    const clock = fakeClock();
+    const res = await quoteFull(threeSectionClient(), { quoteNumber: 'Q-7' }, clock.pacing);
+    expect(res.ok).toBe(true);
+    // lookup, get, sections, 3 line lists = 6 requests; the 5 after the first each wait 1100 ms.
+    expect(clock.sleeps).toEqual([1100, 1100, 1100, 1100, 1100]);
+  });
+
+  it('does not wait when enough time has already passed', async () => {
+    const clock = fakeClock();
+    const client = threeSectionClient();
+    client.quoteLines.list = vi.fn(async () => {
+      clock.advance(5000);
+      return [];
+    });
+    await quoteFull(client, { id: 7 }, clock.pacing);
+    // get, sections, then 3 line lists: the first line list waits, the slow ones after it do not.
+    expect(clock.sleeps).toEqual([1100, 1100]);
+  });
+
+  it('retries a 429 on one request without reading the quote again', async () => {
+    const clock = fakeClock();
+    const client = threeSectionClient();
+    const lines = vi.fn(async (_: Record<string, unknown>) => [] as unknown[]);
+    lines.mockRejectedValueOnce(rateLimited(2));
+    client.quoteLines.list = lines;
+    const res = await quoteFull(client, { quoteNumber: 'Q-7' }, clock.pacing);
+    expect(res.ok).toBe(true);
+    expect(client.quotes.list).toHaveBeenCalledTimes(1);
+    expect(client.quotes.get).toHaveBeenCalledTimes(1);
+    expect(client.quoteSections.list).toHaveBeenCalledTimes(1);
+    expect(lines).toHaveBeenCalledTimes(4);
+    expect(clock.sleeps).toContain(2000);
+  });
+
+  it('gives up at once on a long Retry-After, with how long to wait', async () => {
+    const clock = fakeClock();
+    const client = threeSectionClient();
+    client.quoteSections.list = vi.fn(async () => {
+      throw rateLimited(60);
+    });
+    await expect(quoteFull(client, { id: 7 }, clock.pacing)).rejects.toThrow('HTTP 429). Try again in 60 s');
+    expect(client.quoteSections.list).toHaveBeenCalledTimes(1);
   });
 });

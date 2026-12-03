@@ -4,12 +4,50 @@
  * Reading a quote otherwise takes several steps that are easy to get wrong: kqm_quote_get
  * needs the numeric quote ID (not the quote number shown to people, such as "Q-1001"),
  * sections come from kqm_quote_section_list, and line items can only be listed one section
- * at a time with kqm_quote_line_list. This does all of that in one call, sequentially (one
- * request at a time, so it stays inside the API rate limit).
+ * at a time with kqm_quote_line_list. This does all of that in one call, sequentially.
+ *
+ * One quote can take a dozen or more requests (one per section), so they are paced: at least
+ * {@link DEFAULT_MIN_INTERVAL_MS} apart, which keeps a single call under the API's 60 requests a
+ * minute. Each request has its own bounded retry (withRateLimitRetry), so a 429 or a 5xx part-way
+ * through repeats that one request instead of reading the whole quote again.
  */
+
+import { withRateLimitRetry } from '../utils/rate-limit.js';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
+
+/** Least time between two API requests made by one kqm_quote_full call (about 54 a minute). */
+export const DEFAULT_MIN_INTERVAL_MS = 1100;
+
+/** Pacing for {@link quoteFull}; tests override it. */
+export interface QuoteFullPacing {
+  minIntervalMs: number;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+export const quoteFullPacing: QuoteFullPacing = {
+  minIntervalMs: DEFAULT_MIN_INTERVAL_MS,
+  sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
+
+/**
+ * Wraps one API call: waits until at least minIntervalMs has passed since the previous request,
+ * then makes it with its own bounded retry.
+ */
+function pacer(pacing: QuoteFullPacing) {
+  let last = -Infinity;
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    const wait = last + pacing.minIntervalMs - pacing.now();
+    if (wait > 0) await pacing.sleep(wait);
+    return withRateLimitRetry(() => {
+      last = pacing.now();
+      return fn();
+    }, { sleep: pacing.sleep });
+  };
+}
 
 type Rec = Record<string, unknown>;
 
@@ -105,9 +143,19 @@ export type QuoteFullResult =
  * Errors: see {@link QuoteFullResult}. A failed vendor call rejects the returned promise.
  */
 export async function quoteFull(
-  client: QuoteFullClient,
-  args: { quoteNumber?: unknown; id?: unknown }
+  rawClient: QuoteFullClient,
+  args: { quoteNumber?: unknown; id?: unknown },
+  pacing: QuoteFullPacing = quoteFullPacing
 ): Promise<QuoteFullResult> {
+  const paced = pacer(pacing);
+  const client: QuoteFullClient = {
+    quotes: {
+      list: (p) => paced(() => rawClient.quotes.list(p)),
+      get: (id) => paced(() => rawClient.quotes.get(id)),
+    },
+    quoteSections: { list: (p) => paced(() => rawClient.quoteSections.list(p)) },
+    quoteLines: { list: (p) => paced(() => rawClient.quoteLines.list(p)) },
+  };
   const wantedNumber = typeof args.quoteNumber === 'string' ? args.quoteNumber.trim() : '';
   const wantedId = typeof args.id === 'number' && Number.isInteger(args.id) && args.id > 0 ? args.id : undefined;
   if (!wantedNumber && wantedId === undefined) {

@@ -5,6 +5,15 @@ vi.mock('../utils/client.js', () => ({ getClient: vi.fn() }));
 import { getClient } from '../utils/client.js';
 import { salesHandler } from '../domains/sales.js';
 import { createMockClient, type MockClient } from './helpers/mock-client.js';
+import { quoteFullPacing, DEFAULT_MIN_INTERVAL_MS } from '../domains/quote-full.js';
+
+// kqm_quote_template_find reads quotes through quoteFull, which paces its requests; not in tests.
+beforeEach(() => {
+  quoteFullPacing.minIntervalMs = 0;
+});
+afterEach(() => {
+  quoteFullPacing.minIntervalMs = DEFAULT_MIN_INTERVAL_MS;
+});
 
 type Q = Record<string, unknown>;
 
