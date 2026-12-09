@@ -8,15 +8,14 @@
  *
  * One quote can take a dozen or more requests (one per section), so they are paced: at least
  * {@link DEFAULT_MIN_INTERVAL_MS} apart, which keeps a single call under the API's 60 requests a
- * minute. Each request has its own bounded retry (withRateLimitRetry), so a 429 or a 5xx part-way
- * through repeats that one request instead of reading the whole quote again.
+ * minute. The client retries each request on its own (withRequestRetry in client.ts), so a 429 or a
+ * 5xx part-way through repeats that one request instead of reading the whole quote again.
  *
  * A quote number found by the lookup is cached per credential for an hour (see
  * quote-number-cache.ts), so reading the same quote again skips the quote-list scan. A cached id
  * that now answers 404 is dropped and the number is looked up again, once.
  */
 
-import { withRateLimitRetry } from '../utils/rate-limit.js';
 import { QuoteNumberCache, quoteNumberCache, type LookupOutcome } from '../utils/quote-number-cache.js';
 
 const PAGE_SIZE = 100;
@@ -40,17 +39,15 @@ export const quoteFullPacing: QuoteFullPacing = {
 
 /**
  * Wraps one API call: waits until at least minIntervalMs has passed since the previous request,
- * then makes it with its own bounded retry.
+ * then makes it. Retries happen inside the client (one bounded retry per request).
  */
 function pacer(pacing: QuoteFullPacing) {
   let last = -Infinity;
   return async <T>(fn: () => Promise<T>): Promise<T> => {
     const wait = last + pacing.minIntervalMs - pacing.now();
     if (wait > 0) await pacing.sleep(wait);
-    return withRateLimitRetry(() => {
-      last = pacing.now();
-      return fn();
-    }, { sleep: pacing.sleep });
+    last = pacing.now();
+    return fn();
   };
 }
 

@@ -16,7 +16,7 @@ import {
   MAX_CACHED_PRODUCTS,
   cachedCredentialCount,
 } from '../domains/product-search.js';
-import { withRateLimitRetry } from '../utils/rate-limit.js';
+import { runWithRetryBudget, withRequestRetry } from '../utils/rate-limit.js';
 import { createMockClient, type MockClient } from './helpers/mock-client.js';
 
 type R = Record<string, unknown>;
@@ -281,15 +281,17 @@ describe('kqm_product_search', () => {
 
     clearProductSearchCache();
     client.products.get.mockRejectedValue(Object.assign(new Error('rate limited'), { statusCode: 429, retryAfter: 30 }));
-    await expect(search(client, { query: 'switch' })).rejects.toThrow(/HTTP 429/);
+    // Through the retrying client (as getClient builds it), a 429 gives up with its wait.
+    await expect(productSearch(withRequestRetry(client) as any, 'k', { query: 'switch' }, NOW)).rejects.toThrow(/HTTP 429/);
   });
 
-  it('does not let the server retry a search whose request already used up its retries', async () => {
+  it('reports a request that used up its retries, without running the search again', async () => {
     vi.useFakeTimers();
     try {
       client.salesOrderLines.list.mockRejectedValue(Object.assign(new Error('Server error: 503'), { statusCode: 500 }));
-      // The server wraps each tool call in the same bounded retry.
-      const outer = withRateLimitRetry(() => productSearch(client as any, 'k', { query: 'switch' }, NOW));
+      // As in production: the client retries each request, and the server runs the tool call once
+      // with one retry budget.
+      const outer = runWithRetryBudget(() => productSearch(withRequestRetry(client) as any, 'k', { query: 'switch' }, NOW));
       const settled = outer.then(() => 'resolved', (e: Error) => e);
       await vi.runAllTimersAsync();
       const err = (await settled) as Error & { statusCode?: unknown };

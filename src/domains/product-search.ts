@@ -19,7 +19,6 @@
  */
 
 import { createHash } from 'node:crypto';
-import { withRateLimitRetry } from '../utils/rate-limit.js';
 
 const PAGE_SIZE = 100;
 /** Most pages of sales order lines read to build the sold-products list (10,000 lines). */
@@ -160,15 +159,14 @@ function statusOf(err: unknown): unknown {
 }
 
 /**
- * One API request with the bounded retry. The server also wraps each whole tool call in
- * withRateLimitRetry, so a 5xx or network failure that has already used up its retries here is
- * rethrown as a plain Error (no statusCode, not a TypeError). The outer wrapper then reports it
- * instead of running the whole search again. A 429 that gives up is already a
+ * One API request. The client already retries each request with a bound (withRequestRetry in
+ * client.ts); a 5xx or network failure that has used up those retries is rethrown here as a
+ * plain Error with a "gave up after retrying" message. A 429 that gives up is already a
  * KqmRateLimitedError, and 4xx errors pass through unchanged (callers check 400/404).
  */
 async function request<T>(fn: () => Promise<T>): Promise<T> {
   try {
-    return await withRateLimitRetry(fn);
+    return await fn();
   } catch (err) {
     const code = statusOf(err);
     const serverError = typeof code === 'number' && code >= 500;
