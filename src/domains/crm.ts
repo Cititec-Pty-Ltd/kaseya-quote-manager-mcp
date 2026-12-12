@@ -85,35 +85,35 @@ async function handleCall(toolName: string, args: Record<string, unknown>): Prom
     case 'kqm_customer_list': {
       logger.info('API call: customers.list', args);
       const res = await client.customers.list({ page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_customer_get': {
       const id = args.id as number;
       logger.info('API call: customers.get', { id });
       const res = await client.customers.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_customer_address_list': {
       logger.info('API call: customerAddress.list', args);
       const res = await client.customerAddress.list({ customerID: args.customerID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_customer_address_get': {
       const id = args.id as number;
       logger.info('API call: customerAddress.get', { id });
       const res = await client.customerAddress.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_contact_list': {
       logger.info('API call: contacts.list', args);
       const res = await client.contacts.list({ customerID: args.customerID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_contact_get': {
       const id = args.id as number;
       logger.info('API call: contacts.get', { id });
       const res = await client.contacts.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     default:
       return { content: [{ type: 'text', text: `Unknown tool: ${toolName}` }], isError: true };

@@ -21,7 +21,7 @@ describe('org domain handler', () => {
     const result = await orgHandler.handleCall('kqm_employee_list', { page: 1, pageSize: 20 });
 
     expect(client.employees.list).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_employee_get maps id', async () => {
@@ -31,7 +31,7 @@ describe('org domain handler', () => {
     const result = await orgHandler.handleCall('kqm_employee_get', { id: 1 });
 
     expect(client.employees.get).toHaveBeenCalledWith(1);
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_warehouse_list maps pagination + modifiedAfter', async () => {
@@ -41,7 +41,7 @@ describe('org domain handler', () => {
     const result = await orgHandler.handleCall('kqm_warehouse_list', { page: 1, pageSize: 20, modifiedAfter: '2024-01-01T00:00:00Z' });
 
     expect(client.warehouses.list).toHaveBeenCalledWith({ page: 1, pageSize: 20, modifiedAfter: '2024-01-01T00:00:00Z' });
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_warehouse_get maps id', async () => {
@@ -51,7 +51,7 @@ describe('org domain handler', () => {
     const result = await orgHandler.handleCall('kqm_warehouse_get', { id: 1 });
 
     expect(client.warehouses.get).toHaveBeenCalledWith(1);
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('returns isError for an unrecognized tool name', async () => {
