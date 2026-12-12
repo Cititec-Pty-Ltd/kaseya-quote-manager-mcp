@@ -59,24 +59,24 @@ async function handleCall(toolName: string, args: Record<string, unknown>): Prom
     case 'kqm_employee_list': {
       logger.info('API call: employees.list', args);
       const res = await client.employees.list({ page: args.page as number | undefined, pageSize: args.pageSize as number | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_employee_get': {
       const id = args.id as number;
       logger.info('API call: employees.get', { id });
       const res = await client.employees.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_warehouse_list': {
       logger.info('API call: warehouses.list', args);
       const res = await client.warehouses.list({ page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_warehouse_get': {
       const id = args.id as number;
       logger.info('API call: warehouses.get', { id });
       const res = await client.warehouses.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     default:
       return { content: [{ type: 'text', text: `Unknown tool: ${toolName}` }], isError: true };

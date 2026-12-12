@@ -83,7 +83,7 @@ export function createServer(): Server {
             connected: !!creds,
             domains: DOMAINS,
             status: 'No domain selected. Call conduit__my_access to see which tools you can use under the gateway, or kqm_navigate to browse tools by domain when running standalone.',
-          }, null, 2),
+          }),
         }],
       };
     }

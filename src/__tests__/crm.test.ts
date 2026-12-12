@@ -21,7 +21,7 @@ describe('crm domain handler', () => {
     const result = await crmHandler.handleCall('kqm_customer_list', { page: 1, pageSize: 20, modifiedAfter: '2024-01-01T00:00:00Z' });
 
     expect(client.customers.list).toHaveBeenCalledWith({ page: 1, pageSize: 20, modifiedAfter: '2024-01-01T00:00:00Z' });
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_customer_get maps id', async () => {
@@ -31,7 +31,7 @@ describe('crm domain handler', () => {
     const result = await crmHandler.handleCall('kqm_customer_get', { id: 1 });
 
     expect(client.customers.get).toHaveBeenCalledWith(1);
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_customer_address_list maps customerID + filters', async () => {
@@ -51,7 +51,7 @@ describe('crm domain handler', () => {
       pageSize: 10,
       modifiedAfter: '2024-01-01T00:00:00Z',
     });
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_customer_address_get maps id', async () => {
@@ -61,7 +61,7 @@ describe('crm domain handler', () => {
     const result = await crmHandler.handleCall('kqm_customer_address_get', { id: 2 });
 
     expect(client.customerAddress.get).toHaveBeenCalledWith(2);
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_contact_list maps customerID + filters', async () => {
@@ -81,7 +81,7 @@ describe('crm domain handler', () => {
       pageSize: 10,
       modifiedAfter: '2024-01-01T00:00:00Z',
     });
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('kqm_contact_get maps id', async () => {
@@ -91,7 +91,7 @@ describe('crm domain handler', () => {
     const result = await crmHandler.handleCall('kqm_contact_get', { id: 3 });
 
     expect(client.contacts.get).toHaveBeenCalledWith(3);
-    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture, null, 2) }] });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify(fixture) }] });
   });
 
   it('returns isError for an unrecognized tool name', async () => {

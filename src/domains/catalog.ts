@@ -90,40 +90,40 @@ async function handleCall(toolName: string, args: Record<string, unknown>): Prom
     case 'kqm_product_list': {
       logger.info('API call: products.list', args);
       const res = await client.products.list({ manufacturerPartNumber: args.manufacturerPartNumber as string | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_product_get': {
       const id = args.id as number;
       logger.info('API call: products.get', { id });
       const res = await client.products.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_product_image_list': {
       logger.info('API call: productImages.list', args);
       const res = await client.productImages.list({ productID: args.productID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_category_list': {
       logger.info('API call: categories.list', args);
       const res = await client.categories.list();
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_category_get': {
       const id = args.id as number;
       logger.info('API call: categories.get', { id });
       const res = await client.categories.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_brand_list': {
       logger.info('API call: brands.list', args);
       const res = await client.brands.list({ page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_brand_get': {
       const id = args.id as number;
       logger.info('API call: brands.get', { id });
       const res = await client.brands.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     default:
       return { content: [{ type: 'text', text: `Unknown tool: ${toolName}` }], isError: true };
