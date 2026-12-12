@@ -224,85 +224,85 @@ async function handleCall(toolName: string, args: Record<string, unknown>): Prom
       const cacheKey = creds ? credentialKey(creds.apiKey) : undefined;
       const res = await quoteFull(client as unknown as QuoteFullClient, { quoteNumber: args.quoteNumber, id: args.id, cacheKey });
       if (!res.ok) return { content: [{ type: 'text', text: res.error }], isError: true };
-      return { content: [{ type: 'text', text: JSON.stringify(res.value, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res.value) }] };
     }
     case 'kqm_quote_template_find': {
       logger.info('API call: quote template find', { titleContains: args.titleContains, status: args.status });
       const res = await quoteTemplateFind(client as unknown as QuoteTemplateClient, args);
       if (!res.ok) return { content: [{ type: 'text', text: res.error }], isError: true };
-      return { content: [{ type: 'text', text: JSON.stringify(res.value, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res.value) }] };
     }
     case 'kqm_quote_list': {
       if (needsSearch(args)) {
         logger.info('API call: quote search', args);
         const found = await quoteSearch(client as unknown as QuoteTemplateClient, args);
         if (!found.ok) return { content: [{ type: 'text', text: found.error }], isError: true };
-        return { content: [{ type: 'text', text: JSON.stringify(found.value, null, 2) }] };
+        return { content: [{ type: 'text', text: JSON.stringify(found.value) }] };
       }
       logger.info('API call: quotes.list', args);
       const res = await client.quotes.list({ quoteNumber: args.quoteNumber as string | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_quote_get': {
       const id = args.id as number;
       logger.info('API call: quotes.get', { id });
       const res = await client.quotes.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_quote_section_list': {
       logger.info('API call: quoteSections.list', args);
       const res = await client.quoteSections.list({ quoteID: args.quoteID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_quote_section_get': {
       const id = args.id as number;
       logger.info('API call: quoteSections.get', { id });
       const res = await client.quoteSections.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_quote_line_list': {
       logger.info('API call: quoteLines.list', args);
       const res = await client.quoteLines.list({ quoteSectionID: args.quoteSectionID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_quote_line_get': {
       const id = args.id as number;
       logger.info('API call: quoteLines.get', { id });
       const res = await client.quoteLines.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_list': {
       logger.info('API call: salesOrders.list', args);
       const res = await client.salesOrders.list({ orderNumber: args.orderNumber as string | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_get': {
       const id = args.id as number;
       logger.info('API call: salesOrders.get', { id });
       const res = await client.salesOrders.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_line_list': {
       logger.info('API call: salesOrderLines.list', args);
       const res = await client.salesOrderLines.list({ salesOrderID: args.salesOrderID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_line_get': {
       const id = args.id as number;
       logger.info('API call: salesOrderLines.get', { id });
       const res = await client.salesOrderLines.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_payment_list': {
       logger.info('API call: salesOrderPayments.list', args);
       const res = await client.salesOrderPayments.list({ salesOrderID: args.salesOrderID as number | undefined, page: args.page as number | undefined, pageSize: args.pageSize as number | undefined, modifiedAfter: args.modifiedAfter as string | undefined });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     case 'kqm_sales_order_payment_get': {
       const id = args.id as number;
       logger.info('API call: salesOrderPayments.get', { id });
       const res = await client.salesOrderPayments.get(id);
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(res) }] };
     }
     default:
       return { content: [{ type: 'text', text: `Unknown tool: ${toolName}` }], isError: true };
