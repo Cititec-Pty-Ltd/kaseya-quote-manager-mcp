@@ -1,6 +1,6 @@
 # Cititec release: build, test, tag a release with semantic-release, and push the Docker
 # image to ghcr.io/cititec-pty-ltd/kaseya-quote-manager-mcp. Cititec-only - never send this file to Wyre
-# (see CITITEC-FORK.md). Wyre's own release.yml is disabled in this fork's Actions settings.
+# (see CITITEC-FORK.md). Wyre's own release.yml is removed in this fork.
 #
 # Secrets:
 #   PACKAGES_READ_TOKEN  (optional, org or repo secret) classic token with read:packages,
