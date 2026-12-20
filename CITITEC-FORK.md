@@ -53,6 +53,22 @@ git merge upstream/main     # merge - never rebase
 git push
 ```
 
+### Wyre workflows removed in this fork
+
+Three of Wyre's workflows are deleted here on purpose:
+
+- `.github/workflows/release.yml` - Wyre's release pipeline. It calls Wyre's reusable workflow
+  with `secrets: inherit` and publishes Wyre's image, not ours. This fork builds and releases
+  only through `cititec-release.yml`.
+- `.github/workflows/add-to-project.yml` - adds issues and PRs to Wyre's project board, passing
+  this repository's secrets (`secrets: inherit`) to a workflow Cititec does not maintain.
+- `.github/workflows/claude.yml` - Wyre's comment-triggered automation with write access to the
+  repository. Cititec does not use it.
+
+When a merge from Wyre reports a conflict on one of these files (Wyre changed it, we deleted
+it), **keep the deletion**: `git rm <file>` and continue the merge. Do not bring a new Wyre
+workflow into `main` without reading what it runs and which secrets it receives.
+
 Do not rebase our `main` or force-push it. The **Protect main** ruleset blocks force-pushes and
 deleting `main` on purpose, so the fork's history cannot be lost. GitHub's **Sync fork** button
 only works while there are no conflicts; otherwise merge as above.
