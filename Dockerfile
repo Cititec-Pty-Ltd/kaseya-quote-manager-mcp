@@ -41,6 +41,9 @@ RUN addgroup -g 1001 -S kaseya-quote-manager && \
 # Set working directory
 WORKDIR /app
 
+# Apache-2.0 asks that anyone who gets the image also gets the licence.
+COPY LICENSE ./
+
 # Copy package files and built application from builder stage
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/dist ./dist
@@ -85,16 +88,16 @@ ARG BUILD_DATE="unknown"
 
 # Labels for metadata
 LABEL io.modelcontextprotocol.server.name="io.github.WYRE-AI/kaseya-quote-manager-mcp"
-LABEL maintainer="engineering@wyre.ai"
+LABEL maintainer="Cititec Pty Ltd"
 LABEL version="${VERSION}"
 LABEL description="Kaseya Quote Manager MCP Server - Read-only MCP server for Kaseya Quote Manager (Datto Commerce)"
 LABEL org.opencontainers.image.title="kaseya-quote-manager-mcp"
-LABEL org.opencontainers.image.description="Model Context Protocol server for Kaseya Quote Manager (Datto Commerce) integration"
+LABEL org.opencontainers.image.description="Model Context Protocol server for Kaseya Quote Manager (Datto Commerce) integration (Cititec fork of WYRE-AI/kaseya-quote-manager-mcp)"
 LABEL org.opencontainers.image.version="${VERSION}"
 LABEL org.opencontainers.image.created="${BUILD_DATE}"
 LABEL org.opencontainers.image.revision="${COMMIT_SHA}"
 LABEL org.opencontainers.image.source="https://github.com/Cititec-Pty-Ltd/kaseya-quote-manager-mcp"
 LABEL org.opencontainers.image.documentation="https://github.com/Cititec-Pty-Ltd/kaseya-quote-manager-mcp/blob/main/README.md"
 LABEL org.opencontainers.image.url="https://github.com/Cititec-Pty-Ltd/kaseya-quote-manager-mcp/pkgs/container/kaseya-quote-manager-mcp"
-LABEL org.opencontainers.image.vendor="Wyre Technology"
+LABEL org.opencontainers.image.vendor="Cititec Pty Ltd"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
