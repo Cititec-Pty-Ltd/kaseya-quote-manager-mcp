@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The Docker image is rebuilt on Node 26.15.1, which fixes a critical memory flaw in `JSON.parse`
+  (CVE-2026-143945). The build now stops if the base image has an older Node 26.
+
 ### Fixed
 
 - `kqm_quote_full` (and `kqm_quote_template_find`, which reads quotes through it) paces its API
