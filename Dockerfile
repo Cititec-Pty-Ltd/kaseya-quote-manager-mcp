@@ -31,6 +31,10 @@ RUN rm -f .npmrc
 # Production stage
 FROM node:26-alpine AS production
 
+# Node 26 before 26.15.1 has a critical memory flaw in JSON.parse (CVE-2026-143945).
+# Stop the build if an old cached base image is used.
+RUN node -e "const [a,b,c]=process.versions.node.split('.').map(Number); if (a===26 && (b<15 || (b===15 && c<1))) { console.error('Node '+process.versions.node+' is older than 26.15.1 (CVE-2026-143945)'); process.exit(1) }"
+
 # Pull latest Alpine package fixes (e.g. OpenSSL) even when the base layer is cached
 RUN apk -U upgrade --no-cache
 
